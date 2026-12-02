@@ -802,7 +802,7 @@
           <!-- Step 3: Select Ordered ABCD Locations -->
           <div class="space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <label class="text-xs font-bold text-slate-700">3. 選擇 ABCD 次序工作地點（本組全員共用；同日同時段不可與他組重複地點）</label>
+              <label class="text-xs font-bold text-slate-700">3. 選擇 ABCD 次序工作地點（支援「輪空」跳站；本組全員共用，同日同時段不可與他組重複地點）</label>
             </div>
             <div id="group-order-preview" class="text-xs bg-slate-50 border border-slate-200 text-slate-600 rounded-xl p-3 space-y-2">
               <!-- Dynamically populated with ordered ABCD stops -->
@@ -874,6 +874,11 @@
         ROLE: 'gis_dispatch_role',
         GROUP_META: 'gis_dispatch_group_meta',
       };
+
+      const BYE_LOCATION_ID = '__BYE__';
+      function isByeLocationId(locId) {
+        return locId === BYE_LOCATION_ID;
+      }
 
       // TWD97 TM2 121-degree zone (EPSG:3826) -> WGS84 (EPSG:4326)
       if (window.proj4) {
@@ -1305,12 +1310,51 @@
         const nowTs = Date.now();
         memberIds.forEach((pid) => {
           locationIds.forEach((locId, idx) => {
+            if (isByeLocationId(locId)) return;
             const seq = idx + 1;
             const key = buildScheduleMetaKey(dateStr, pid, locId, seq);
             cache[key] = { group_no: parsedGroup, ts: nowTs };
           });
         });
         saveGroupMetaCache(cache);
+      }
+
+      function buildGroupSlotCountKey(dateStr, groupNo) {
+        return `slotCount::${dateStr}::${groupNo}`;
+      }
+
+      function setGroupSlotCountMeta(dateStr, groupNo, totalSlots, maxRealSeq) {
+        const parsedGroup = parseGroupNo(groupNo);
+        if (parsedGroup === null || !dateStr) return;
+        const cache = loadGroupMetaCache();
+        const key = buildGroupSlotCountKey(dateStr, parsedGroup);
+        if (totalSlots > maxRealSeq) {
+          cache[key] = { totalSlots, ts: Date.now() };
+          saveGroupMetaCache(cache);
+        } else if (Object.prototype.hasOwnProperty.call(cache, key)) {
+          delete cache[key];
+          saveGroupMetaCache(cache);
+        }
+      }
+
+      function getGroupSlotCountMeta(dateStr, groupNo) {
+        const parsedGroup = parseGroupNo(groupNo);
+        if (parsedGroup === null || !dateStr) return null;
+        const cache = loadGroupMetaCache();
+        const entry = cache[buildGroupSlotCountKey(dateStr, parsedGroup)];
+        const val = entry && Number(entry.totalSlots);
+        return Number.isInteger(val) && val >= 1 ? val : null;
+      }
+
+      function removeGroupSlotCountMeta(dateStr, groupNo) {
+        const parsedGroup = parseGroupNo(groupNo);
+        if (parsedGroup === null || !dateStr) return;
+        const cache = loadGroupMetaCache();
+        const key = buildGroupSlotCountKey(dateStr, parsedGroup);
+        if (Object.prototype.hasOwnProperty.call(cache, key)) {
+          delete cache[key];
+          saveGroupMetaCache(cache);
+        }
       }
 
       function removeGroupMetaEntries(rows) {
@@ -1367,15 +1411,53 @@
               return String(a).localeCompare(String(b));
             });
 
-            // Canonical ordered locations for this group (use first member's sorted stops)
+            // Canonical ordered slots for this group (use first member's sorted stops, preserving seq gaps as 輪空)
             const firstPid = personIds[0];
             const canonicalStops = firstPid ? sortPersonDaySchedules(personSchedMap.get(firstPid)) : [];
-            const locationIds = canonicalStops.map((s) => s.location_id);
+            const slotBySeq = new Map();
+            let nextFallbackSeq = 1;
+            canonicalStops.forEach((s) => {
+              const explicitSeq = getValidScheduleSeq(s);
+              let targetSeq;
+              if (explicitSeq !== null) {
+                targetSeq = explicitSeq;
+                while (slotBySeq.has(targetSeq)) targetSeq += 1;
+              } else {
+                while (slotBySeq.has(nextFallbackSeq)) nextFallbackSeq += 1;
+                targetSeq = nextFallbackSeq;
+              }
+              if (targetSeq >= nextFallbackSeq) nextFallbackSeq = targetSeq + 1;
+              slotBySeq.set(targetSeq, s.location_id);
+            });
+
+            let maxSeq = 0;
+            slotBySeq.forEach((_, seq) => {
+              if (seq > maxSeq) maxSeq = seq;
+            });
+            if (groupNo !== null) {
+              const cachedTotal = getGroupSlotCountMeta(dateStr, groupNo);
+              if (cachedTotal && cachedTotal > maxSeq) {
+                maxSeq = cachedTotal;
+              }
+            }
+
+            const slots = [];
+            for (let seq = 1; seq <= maxSeq; seq += 1) {
+              const locId = slotBySeq.has(seq) ? slotBySeq.get(seq) : BYE_LOCATION_ID;
+              slots.push({
+                seq,
+                slotCode: formatStopOrderCode(seq),
+                locationId: locId,
+                isBye: isByeLocationId(locId),
+              });
+            }
+            const locationIds = slots.filter((st) => !st.isBye).map((st) => st.locationId);
 
             return {
               groupNo,
               label: formatGroupLabel(groupNo),
               personIds,
+              slots,
               locationIds,
               personSchedMap,
               schedules: rows,
@@ -1742,7 +1824,7 @@
       function getDayDetailFilterResult(dateStr) {
         const allGroups = getDayGroupList(dateStr);
         const maxSlotCount = allGroups.reduce(
-          (max, g) => Math.max(max, Array.isArray(g.locationIds) ? g.locationIds.length : 0),
+          (max, g) => Math.max(max, Array.isArray(g.slots) ? g.slots.length : 0),
           0
         );
 
@@ -1771,19 +1853,21 @@
           if (groupFilter !== 'all' && gKey !== groupFilter) return;
 
           const matchedStops = [];
-          grp.locationIds.forEach((locId, idx) => {
-            const seq = idx + 1;
-            if (slotFilter !== 'all' && seq !== Number(slotFilter)) return;
+          grp.slots.forEach((st) => {
+            if (slotFilter !== 'all' && st.seq !== Number(slotFilter)) return;
             matchedStops.push({
-              locId,
-              seq,
-              slotCode: formatStopOrderCode(seq),
+              locId: st.locationId,
+              seq: st.seq,
+              slotCode: st.slotCode,
+              isBye: st.isBye,
             });
           });
 
           if (slotFilter !== 'all' && matchedStops.length === 0) return;
 
-          matchedStops.forEach((st) => locationIds.add(st.locId));
+          matchedStops.forEach((st) => {
+            if (!st.isBye && st.locId) locationIds.add(st.locId);
+          });
           filteredEntries.push({ grp, matchedStops });
         });
 
@@ -1857,8 +1941,9 @@
           const sorted = sortPersonDaySchedules(scheds);
           const locMap = new Map();
           sorted.forEach((s, idx) => {
+            const effectiveSeq = getValidScheduleSeq(s) ?? (idx + 1);
             if (!locMap.has(s.location_id)) locMap.set(s.location_id, []);
-            locMap.get(s.location_id).push(formatStopOrderCode(idx + 1));
+            locMap.get(s.location_id).push(formatStopOrderCode(effectiveSeq));
           });
           stopOrderByPersonLoc.set(pid, locMap);
         });
@@ -2013,7 +2098,9 @@
             parts.push(`${formatStopOrderCode(Number(focus.slotFilter))} 時段`);
           }
           titleEl.textContent = `明細篩選：${parts.join(' · ')}`;
-          subEl.textContent = `符合工作地點 ${focus.ids.size} 處（其餘地點已淡化）`;
+          subEl.textContent = focus.ids.size > 0
+            ? `符合工作地點 ${focus.ids.size} 處（其餘地點已淡化）`
+            : '該條件下工作地點為輪空或無派工（所有地點已淡化）';
         } else if (focus.mode === 'date') {
           titleEl.textContent = `出工總覽：${state.activeDate}`;
           subEl.textContent = `當日有排程地點 ${focus.ids.size} 處（其餘地點已淡化）`;
@@ -2690,10 +2777,11 @@
           const names = grp.personIds
             .map((pid) => personById.get(pid)?.name)
             .filter(Boolean);
-          const locs = grp.locationIds
-            .map((lid, idx) => {
-              const name = locationById.get(lid)?.name;
-              return name ? `${formatStopOrderCode(idx + 1)}-${name}` : null;
+          const locs = grp.slots
+            .map((st) => {
+              if (st.isBye) return `${st.slotCode}-輪空`;
+              const name = locationById.get(st.locationId)?.name;
+              return name ? `${st.slotCode}-${name}` : null;
             })
             .filter(Boolean);
           const lines = [`${grp.label}（${names.length}人）：${names.join('、')}`];
@@ -2823,8 +2911,10 @@
                 const maxShow = 2;
                 matchedGroups.slice(0, maxShow).forEach((g) => {
                   const slotIndices = [];
-                  g.locationIds.forEach((lid, i) => {
-                    if (lid === state.selectedLocationId) slotIndices.push(formatStopOrderCode(i + 1));
+                  g.slots.forEach((st) => {
+                    if (!st.isBye && st.locationId === state.selectedLocationId) {
+                      slotIndices.push(st.slotCode);
+                    }
                   });
                   const slotText = slotIndices.length > 0 ? `(${slotIndices.join(',')})` : '';
                   const badgeText = `${g.label}${slotText}·${g.personIds.length}人`;
@@ -3041,9 +3131,11 @@
             const routeHeading = filterRes.slotFilter !== 'all'
               ? `工作地點路線（${escapeHtml(formatStopOrderCode(Number(filterRes.slotFilter)))} 時段）`
               : '工作地點路線（ABCD 次序）';
+            const realLocCount = grp.slots.filter((st) => !st.isBye).length;
+            const byeCount = grp.slots.length - realLocCount;
             const stopSummaryText = filterRes.slotFilter !== 'all'
-              ? `顯示 ${matchedStops.length} / ${grp.locationIds.length} 站工作地點`
-              : `${grp.locationIds.length} 站工作地點`;
+              ? (matchedStops[0]?.isBye ? '該時段輪空' : `顯示 ${matchedStops.length} / ${realLocCount} 站工作地點`)
+              : (byeCount > 0 ? `${realLocCount} 站地點 · ${byeCount} 輪空` : `${realLocCount} 站工作地點`);
 
             html += `
               <div class="bg-white border rounded-xl overflow-hidden ${cardBorder}">
@@ -3090,7 +3182,18 @@
                       <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150 ${isRouteCollapsed ? '-rotate-90' : ''}"></i>
                     </button>
                     <div class="${isRouteCollapsed ? 'hidden' : ''} px-2.5 pb-2 pt-0.5 space-y-1">
-                      ${matchedStops.map(({ locId, slotCode }) => {
+                      ${matchedStops.map(({ locId, slotCode, isBye }) => {
+                        if (isBye) {
+                          return `
+                            <div class="px-2.5 py-1 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 flex flex-nowrap items-center justify-between gap-2">
+                              <div class="min-w-0 flex-1 flex items-center gap-1.5">
+                                <span class="font-mono tabular-nums text-xs font-bold text-slate-500 shrink-0">${slotCode}.</span>
+                                <span class="text-xs sm:text-sm font-semibold text-slate-600 truncate">輪空</span>
+                              </div>
+                              <span class="text-[11px] font-medium text-slate-400 whitespace-nowrap shrink-0">免派工</span>
+                            </div>
+                          `;
+                        }
                         const loc = locationById.get(locId);
                         const locName = loc ? loc.name : '未知地點';
                         const isLocSelected = state.selectedLocationId === locId;
@@ -3479,7 +3582,7 @@
                 nextCtx.selectedPersonIds.add(pid);
               }
             });
-            nextCtx.selectedLocationIds = [...match.locationIds];
+            nextCtx.selectedLocationIds = match.slots.map((st) => st.locationId);
           }
         }
 
@@ -3559,8 +3662,8 @@
             .map((pid) => personById.get(pid)?.name)
             .filter(Boolean)
             .join('、') || '無成員';
-          const locSummary = existingGroup.locationIds
-            .map((lid, idx) => `${formatStopOrderCode(idx + 1)}.${locationById.get(lid)?.name || '未知地點'}`)
+          const locSummary = existingGroup.slots
+            .map((st) => st.isBye ? `${st.slotCode}.輪空` : `${st.slotCode}.${locationById.get(st.locationId)?.name || '未知地點'}`)
             .join(' → ') || '無地點';
 
           openConfirmDialog({
@@ -3624,6 +3727,7 @@
         const locationById = new Map(state.locations.map((l) => [l.id, l]));
         const conflicts = [];
         ctx.selectedLocationIds.forEach((locId, idx) => {
+          if (isByeLocationId(locId)) return;
           const seq = idx + 1;
           const slotCode = formatStopOrderCode(seq);
           const occupants = occupantMap.get(`${seq}::${locId}`);
@@ -3670,12 +3774,20 @@
         if (existingOtherRows.length > 0) {
           const locationById = new Map(state.locations.map((l) => [l.id, l]));
           const oldGroupLabels = Array.from(new Set(existingOtherRows.map((s) => formatGroupLabel(s.group_no))));
-          const oldLocSummary = existingOtherRows
-            .map((s, idx) => {
-              const seqCode = formatStopOrderCode(getValidScheduleSeq(s) ?? (idx + 1));
-              return `${seqCode}.${locationById.get(s.location_id)?.name || '未知地點'}`;
-            })
-            .join(' → ');
+          const firstOtherGroupNo = existingOtherRows[0]?.group_no;
+          const otherGrp = firstOtherGroupNo !== null
+            ? getDayGroupList(ctx.date).find((g) => g.groupNo === firstOtherGroupNo)
+            : null;
+          const oldLocSummary = otherGrp
+            ? otherGrp.slots
+                .map((st) => st.isBye ? `${st.slotCode}.輪空` : `${st.slotCode}.${locationById.get(st.locationId)?.name || '未知地點'}`)
+                .join(' → ')
+            : existingOtherRows
+                .map((s, idx) => {
+                  const seqCode = formatStopOrderCode(getValidScheduleSeq(s) ?? (idx + 1));
+                  return `${seqCode}.${locationById.get(s.location_id)?.name || '未知地點'}`;
+                })
+                .join(' → ');
 
           openConfirmDialog({
             title: '同仁已有派工紀錄',
@@ -3753,8 +3865,8 @@
               .map((pid) => personById.get(pid)?.name)
               .filter(Boolean)
               .join('、') || '無成員';
-            const routeText = grp.locationIds
-              .map((lid, idx) => `${formatStopOrderCode(idx + 1)}.${locationById.get(lid)?.name || '未知地點'}`)
+            const routeText = grp.slots
+              .map((st) => st.isBye ? `${st.slotCode}.輪空` : `${st.slotCode}.${locationById.get(st.locationId)?.name || '未知地點'}`)
               .join(' → ') || '無地點';
             const isEditingThis = ctx.groupNo === grp.groupNo;
             const gAttr = grp.groupNo !== null ? String(grp.groupNo) : 'legacy';
@@ -3937,21 +4049,30 @@
         const previewEl = document.getElementById('group-order-preview');
         if (ctx.selectedLocationIds.length === 0) {
           previewEl.className = 'text-xs bg-slate-50 border border-slate-200 text-slate-600 rounded-xl p-3';
-          previewEl.innerHTML = '請從下方依序點選工作地點，系統將自動依點擊順序排入 <strong>A</strong>、<strong>B</strong>、<strong>C</strong>、<strong>D</strong>... 時段。';
+          previewEl.innerHTML = '請從下方依序點選「<strong>輪空</strong>」或工作地點，系統將自動依點擊順序排入 <strong>A</strong>、<strong>B</strong>、<strong>C</strong>、<strong>D</strong>... 時段。';
         } else {
+          const realCount = ctx.selectedLocationIds.filter((id) => !isByeLocationId(id)).length;
+          const byeCount = ctx.selectedLocationIds.length - realCount;
           const stopsHtml = ctx.selectedLocationIds
             .map((locId, idx) => {
-              const locName = locationById.get(locId)?.name || '未知地點';
+              const isBye = isByeLocationId(locId);
+              const locName = isBye ? '輪空' : (locationById.get(locId)?.name || '未知地點');
               const stopCode = formatStopOrderCode(idx + 1);
-              const conflict = conflictByIdx.get(idx);
-              const chipStyle = conflict
-                ? 'bg-red-50 border-red-400 text-red-800'
-                : 'bg-white border-ocean-200 text-ocean-900';
+              const conflict = isBye ? null : conflictByIdx.get(idx);
+              let chipStyle = 'bg-white border-ocean-200 text-ocean-900';
+              let codeColor = 'text-ocean-600';
+              if (isBye) {
+                chipStyle = 'bg-slate-100 border-dashed border-slate-300 text-slate-700';
+                codeColor = 'text-slate-500';
+              } else if (conflict) {
+                chipStyle = 'bg-red-50 border-red-400 text-red-800';
+                codeColor = 'text-red-700';
+              }
 
               return `
                 <span class="inline-flex items-center gap-1 pl-2 pr-1 py-1 rounded-lg border ${chipStyle}">
-                  <span class="font-mono tabular-nums text-[11px] font-bold ${conflict ? 'text-red-700' : 'text-ocean-600'}">${stopCode}.</span>
-                  <span class="font-medium">${escapeHtml(locName)}</span>
+                  <span class="font-mono tabular-nums text-[11px] font-bold ${codeColor}">${stopCode}.</span>
+                  <span class="${isBye ? 'font-semibold text-slate-600' : 'font-medium'}">${escapeHtml(locName)}</span>
                   ${conflict ? `<span class="text-[10px] font-bold text-red-700">(${escapeHtml(conflict.groupLabels.join('、'))}衝突)</span>` : ''}
                   ${idx > 0 ? `<button type="button" data-move-group-loc="${idx}" data-move-dir="-1" title="往前移" class="w-4 h-4 rounded text-slate-400 hover:text-ocean-700 hover:bg-ocean-50 flex items-center justify-center font-bold">‹</button>` : ''}
                   ${idx < ctx.selectedLocationIds.length - 1 ? `<button type="button" data-move-group-loc="${idx}" data-move-dir="1" title="往後移" class="w-4 h-4 rounded text-slate-400 hover:text-ocean-700 hover:bg-ocean-50 flex items-center justify-center font-bold">›</button>` : ''}
@@ -3969,19 +4090,51 @@
             })
             .join('<span class="text-slate-400 font-bold select-none" aria-hidden="true">→</span>');
 
+          const nextCodeHint = formatStopOrderCode(ctx.selectedLocationIds.length + 1);
+          const summaryLabel = byeCount > 0
+            ? `已設定 ${ctx.selectedLocationIds.length} 個時段（${realCount} 處地點、${byeCount} 輪空，可繼續排入 ${nextCodeHint} 時段）`
+            : `已設定 ${ctx.selectedLocationIds.length} 個時段地點（點擊下方清單可繼續排入 ${nextCodeHint} 時段）`;
+
           previewEl.className = 'text-xs bg-ocean-50 border border-ocean-200 text-ocean-900 rounded-xl p-3 space-y-2';
           previewEl.innerHTML = `
             <div class="flex items-center justify-between gap-2">
-              <span class="font-bold">已設定 ${ctx.selectedLocationIds.length} 個時段地點（點擊下方清單可繼續排入 ${formatStopOrderCode(ctx.selectedLocationIds.length + 1)} 時段）</span>
+              <span class="font-bold">${summaryLabel}</span>
               <button type="button" id="group-reset-locs-btn" class="text-[11px] font-semibold text-ocean-700 hover:underline whitespace-nowrap">清空地點</button>
             </div>
             <div class="flex flex-wrap items-center gap-1.5 leading-relaxed">${stopsHtml}</div>
           `;
         }
 
-        // Location picker list
+        // Location picker list (pinned 輪空 option + filtered real locations)
         const nextSeq = ctx.selectedLocationIds.length + 1;
         const nextSlotCode = formatStopOrderCode(nextSeq);
+        const byeAssignedCodes = [];
+        ctx.selectedLocationIds.forEach((id, i) => {
+          if (isByeLocationId(id)) byeAssignedCodes.push(formatStopOrderCode(i + 1));
+        });
+        const hasByeSelected = byeAssignedCodes.length > 0;
+        const byeOptionHtml = `
+          <div
+            role="button"
+            tabindex="0"
+            data-pick-group-loc="${BYE_LOCATION_ID}"
+            data-next-blocked="0"
+            class="col-span-full w-full text-left px-3 py-2 rounded-xl border border-dashed transition-colors flex items-center justify-between gap-2 cursor-pointer ${hasByeSelected ? 'bg-slate-100 border-slate-400 ring-1 ring-slate-300' : 'bg-slate-50 border-slate-300 hover:bg-slate-100'}"
+          >
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-slate-800 truncate">輪空（免派工）</div>
+              <div class="text-[11px] text-slate-500 truncate">
+                ${hasByeSelected
+                  ? `已排入 ${byeAssignedCodes.join('、')} 時段 · 點擊可再排入 ${nextSlotCode} 時段（不與他組衝突）`
+                  : `略過此時段不派工（可重複排入，點擊排入 ${nextSlotCode} 時段）`}
+              </div>
+            </div>
+            <span class="min-w-[24px] h-5 px-1.5 rounded-md border flex items-center justify-center shrink-0 font-mono tabular-nums text-[11px] font-bold ${hasByeSelected ? 'border-slate-600 bg-slate-700 text-white' : 'border-slate-300 bg-white text-slate-600'}">
+              +${nextSlotCode}
+            </span>
+          </div>
+        `;
+
         const lQuery = (ctx.locSearch || '').trim().toLowerCase();
         const filteredLocs = lQuery
           ? state.locations.filter(
@@ -3991,9 +4144,9 @@
 
         const locListEl = document.getElementById('group-location-list');
         if (filteredLocs.length === 0) {
-          locListEl.innerHTML = '<div class="col-span-full text-xs text-slate-400 text-center py-6">找不到符合的工作地點</div>';
+          locListEl.innerHTML = `${byeOptionHtml}<div class="col-span-full text-xs text-slate-400 text-center py-4">找不到符合的工作地點</div>`;
         } else {
-          locListEl.innerHTML = filteredLocs.map((loc) => {
+          locListEl.innerHTML = byeOptionHtml + filteredLocs.map((loc) => {
             const assignedCodes = [];
             ctx.selectedLocationIds.forEach((id, i) => {
               if (id === loc.id) assignedCodes.push(formatStopOrderCode(i + 1));
@@ -4087,8 +4240,17 @@
 
         const nowIso = new Date().toISOString();
         const addOps = [];
+        let maxRealSeq = 0;
+        selectedLocationIds.forEach((locId, idx) => {
+          if (!isByeLocationId(locId)) {
+            const seq = idx + 1;
+            if (seq > maxRealSeq) maxRealSeq = seq;
+          }
+        });
+
         memberIds.forEach((pid) => {
           selectedLocationIds.forEach((locId, idx) => {
+            if (isByeLocationId(locId)) return;
             const seq = idx + 1;
             state.schedules.push({
               id: `SCH_${Date.now()}_${groupNo}_${seq}_${Math.random().toString(36).slice(2, 6)}`,
@@ -4112,6 +4274,7 @@
         });
 
         recordGroupMetaEntries(date, memberIds, selectedLocationIds, groupNo);
+        setGroupSlotCountMeta(date, groupNo, selectedLocationIds.length, maxRealSeq);
 
         enqueueMutation(async () => {
           let finalDeleteIds = deleteIds;
@@ -4145,6 +4308,9 @@
           });
         });
 
+        const realLocCount = selectedLocationIds.filter((id) => !isByeLocationId(id)).length;
+        const byeCount = selectedLocationIds.length - realLocCount;
+
         if (continueToNext) {
           const nextGroupNo = getNextAutoGroupNo(date, groupNo);
           initGroupEditorDraft(nextGroupNo, false, false, { resetView: true });
@@ -4161,7 +4327,8 @@
           document.getElementById('modal-day-dispatch').classList.add('hidden');
           state.groupDispatchCtx = null;
           renderAll();
-          showToast(`已儲存「${groupLabel}」共 ${memberIds.length} 人 × ${selectedLocationIds.length} 站派工`, 'success');
+          const stopMsg = byeCount > 0 ? `${realLocCount} 站地點（含 ${byeCount} 輪空）` : `${realLocCount} 站`;
+          showToast(`已儲存「${groupLabel}」共 ${memberIds.length} 人 × ${stopMsg}派工`, 'success');
         }
       }
 
@@ -4174,7 +4341,12 @@
           return;
         }
         if (ctx.selectedLocationIds.length === 0) {
-          showToast('請至少選擇一個工作地點（A 時段）', 'warning');
+          showToast('請至少選擇一個實際工作地點（A 時段）', 'warning');
+          return;
+        }
+        const hasRealLocation = ctx.selectedLocationIds.some((id) => !isByeLocationId(id));
+        if (!hasRealLocation) {
+          showToast('不可整組皆為輪空，請至少選擇一個實際工作地點', 'warning');
           return;
         }
 
@@ -4245,6 +4417,7 @@
             );
 
             removeGroupMetaEntries(targetRows);
+            if (targetGroupNo !== null) removeGroupSlotCountMeta(dateStr, targetGroupNo);
             state.schedules = state.schedules.filter((s) => !idSet.has(s.id));
             if (state.groupDispatchCtx && state.groupDispatchCtx.date === dateStr && state.groupDispatchCtx.groupNo === targetGroupNo) {
               initGroupEditorDraft(targetGroupNo, false, false);
@@ -4313,6 +4486,10 @@
 
         removeGroupMetaEntries(targetRows);
         state.schedules = state.schedules.filter((s) => !idSet.has(s.id));
+        if (targetGroupNo !== null) {
+          const remainingInGroup = state.schedules.some((s) => s.date === dateStr && s.group_no === targetGroupNo);
+          if (!remainingInGroup) removeGroupSlotCountMeta(dateStr, targetGroupNo);
+        }
         renderAll();
         showToast('已將該同仁移出此組', 'info');
 
@@ -4983,6 +5160,12 @@
           if (!row) return;
 
           const locId = row.dataset.pickGroupLoc;
+          if (isByeLocationId(locId)) {
+            ctx.selectedLocationIds.push(BYE_LOCATION_ID);
+            renderDayDispatchContent();
+            return;
+          }
+
           const isBlocked = row.dataset.nextBlocked === '1';
           const blockedGroups = row.dataset.blockedGroups || '其他組別';
           const nextSlotCode = formatStopOrderCode(ctx.selectedLocationIds.length + 1);
