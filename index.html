@@ -215,6 +215,53 @@
       outline-offset: -2px;
       cursor: not-allowed !important;
     }
+
+    /* Dual-Wheel Year/Month Picker */
+    .ym-wheel-scroller {
+      height: 220px;
+      overflow-y: auto;
+      scroll-snap-type: y mandatory;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .ym-wheel-scroller::-webkit-scrollbar {
+      display: none;
+    }
+    .ym-wheel-spacer {
+      height: 88px;
+      flex-shrink: 0;
+    }
+    .ym-wheel-item {
+      height: 44px;
+      scroll-snap-align: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      user-select: none;
+      transition: color 140ms cubic-bezier(0.16, 1, 0.3, 1), transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .ym-wheel-item.is-selected {
+      color: #0C3E69;
+      font-weight: 700;
+      font-size: 1rem;
+      transform: scale(1.06);
+    }
+    .ym-wheel-item:not(.is-selected) {
+      color: #64748B;
+      font-weight: 500;
+      font-size: 0.875rem;
+    }
+    .ym-wheel-item:not(.is-selected):hover {
+      color: #0F172A;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-wheel-item {
+        transition: none;
+      }
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 overflow-hidden">
@@ -356,7 +403,7 @@
       ====================================================== -->
       <section
         id="page-resources"
-        class="w-full lg:w-[340px] shrink-0 snap-center h-full flex flex-col bg-white lg:border-r border-slate-200 min-h-0 relative"
+        class="w-full lg:w-[290px] xl:w-[330px] shrink-0 snap-center h-full flex flex-col bg-white lg:border-r border-slate-200 min-h-0 relative"
       >
         <!-- Top Reset / Filter Action Bar -->
         <div class="px-3.5 py-2.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2 shrink-0">
@@ -450,15 +497,31 @@
             </div>
           </div>
           <div id="resource-body-locations" class="flex flex-1 min-h-0 flex-col mobile-drawer-body-collapsed">
-            <div class="px-3.5 pb-2.5 pt-2 border-t border-b border-slate-100 shrink-0 bg-white">
+            <div class="px-3.5 pb-2.5 pt-2 border-t border-b border-slate-100 shrink-0 bg-white space-y-2">
               <div class="relative">
                 <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
                 <input
                   id="location-search-input"
                   type="search"
-                  placeholder="搜尋地點名稱或主責單位..."
+                  placeholder="搜尋地點名稱、單位或類別..."
                   class="w-full h-9 pl-8 pr-3 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-ocean-600 focus:ring-2 focus:ring-ocean-600/15 transition-colors"
                 />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <select
+                  id="location-filter-year"
+                  aria-label="篩選工作地點年度"
+                  class="w-full h-8 px-2.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:bg-white focus:border-ocean-600 transition-colors"
+                >
+                  <option value="all">全部年度</option>
+                </select>
+                <select
+                  id="location-filter-category"
+                  aria-label="篩選工作地點類別"
+                  class="w-full h-8 px-2.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:bg-white focus:border-ocean-600 transition-colors"
+                >
+                  <option value="all">全部類別</option>
+                </select>
               </div>
             </div>
             <div id="locations-list-container" class="flex-1 min-h-0 overflow-y-auto thin-scroll p-2.5 space-y-2">
@@ -476,29 +539,29 @@
         class="w-full lg:flex-1 lg:min-w-0 shrink-0 snap-center h-full flex flex-col bg-slate-50/70 lg:border-r border-slate-200 min-h-0 relative"
       >
         <!-- Calendar Toolbar -->
-        <div class="px-2.5 sm:px-3.5 py-2 bg-white border-b border-slate-200 flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+        <div class="px-2.5 xl:px-3.5 py-2 bg-white border-b border-slate-200 flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2 shrink-0">
           <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
             <div class="flex items-center border border-slate-200 rounded-lg bg-white overflow-hidden shrink-0">
-              <button type="button" id="cal-prev-btn" aria-label="上一區間" class="w-7 sm:w-9 h-8 flex items-center justify-center text-slate-600 hover:bg-slate-100 transition-colors">
+              <button type="button" id="cal-prev-btn" aria-label="上一區間" class="w-7 xl:w-9 h-8 flex items-center justify-center text-slate-600 hover:bg-slate-100 transition-colors">
                 <i data-lucide="chevron-left" class="w-4 h-4"></i>
               </button>
-              <button type="button" id="cal-today-btn" class="h-8 px-2 sm:px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 border-x border-slate-200 transition-colors whitespace-nowrap">
+              <button type="button" id="cal-today-btn" class="h-8 px-2 xl:px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 border-x border-slate-200 transition-colors whitespace-nowrap">
                 今天
               </button>
-              <button type="button" id="cal-next-btn" aria-label="下一區間" class="w-7 sm:w-9 h-8 flex items-center justify-center text-slate-600 hover:bg-slate-100 transition-colors">
+              <button type="button" id="cal-next-btn" aria-label="下一區間" class="w-7 xl:w-9 h-8 flex items-center justify-center text-slate-600 hover:bg-slate-100 transition-colors">
                 <i data-lucide="chevron-right" class="w-4 h-4"></i>
               </button>
             </div>
-            <h2 id="calendar-heading-title" class="text-xs sm:text-sm lg:text-base font-bold text-slate-900 font-mono tabular-nums whitespace-nowrap truncate min-w-0"></h2>
+            <h2 id="calendar-heading-title" class="text-xs sm:text-sm xl:text-base font-bold text-slate-900 font-mono tabular-nums whitespace-nowrap shrink-0"></h2>
           </div>
 
           <!-- Month / Day Segmented Switch -->
           <div class="flex items-center shrink-0">
             <div class="flex items-center gap-0.5 sm:gap-1 p-0.5 sm:p-1 bg-slate-100 rounded-lg">
-              <button type="button" data-cal-view="month" class="cal-view-btn px-2 sm:px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap">
+              <button type="button" data-cal-view="month" class="cal-view-btn px-2 sm:px-2.5 lg:px-2 xl:px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap">
                 月曆
               </button>
-              <button type="button" data-cal-view="day" class="cal-view-btn px-2 sm:px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap">
+              <button type="button" data-cal-view="day" class="cal-view-btn px-2 sm:px-2.5 lg:px-2 xl:px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap">
                 日曆
               </button>
             </div>
@@ -522,7 +585,7 @@
       ====================================================== -->
       <section
         id="page-map"
-        class="w-full lg:w-[42%] lg:min-w-[360px] shrink-0 snap-center h-full relative bg-slate-200 min-h-0"
+        class="w-full lg:w-[36%] lg:min-w-[320px] xl:w-[38%] shrink-0 snap-center h-full relative bg-slate-200 min-h-0"
       >
         <div id="gis-map" class="w-full h-full z-0"></div>
 
@@ -689,6 +752,23 @@
 
         <div class="grid grid-cols-2 gap-3">
           <div>
+            <label for="location-year" class="block text-xs font-semibold text-slate-700 mb-1">年度 *</label>
+            <select id="location-year" required class="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-ocean-600">
+              <!-- Dynamically populated -->
+            </select>
+          </div>
+          <div>
+            <label for="location-category" class="block text-xs font-semibold text-slate-700 mb-1">類別 *</label>
+            <select id="location-category" required class="w-full h-10 px-3 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-ocean-600">
+              <option value="重測">重測</option>
+              <option value="優化">優化</option>
+              <option value="整合">整合</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
             <label for="location-x" class="block text-xs font-semibold text-slate-700 mb-1">TWD97 121 X (東距) *</label>
             <input id="location-x" type="number" step="any" required placeholder="140000 ~ 360000" class="w-full h-10 px-3 text-sm font-mono tabular-nums border border-slate-300 rounded-xl focus:outline-none focus:border-ocean-600" />
           </div>
@@ -848,6 +928,109 @@
     </div>
   </div>
 
+  <!-- 5. Year / Month Dual-Wheel Picker Modal -->
+  <div
+    id="modal-ym-picker"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="ym-picker-title"
+    class="hidden fixed inset-0 z-[55] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+  >
+    <div class="w-full max-w-sm bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
+      <!-- Header -->
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h3 id="ym-picker-title" class="text-base font-bold text-slate-900">快速切換年度與月份</h3>
+          <p id="ym-picker-preview" class="text-xs font-mono tabular-nums font-semibold text-ocean-600 mt-0.5"></p>
+        </div>
+        <button
+          type="button"
+          data-close-modal="modal-ym-picker"
+          aria-label="關閉選擇器"
+          class="w-9 h-9 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center shrink-0 transition-colors"
+        >
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Dual Wheel Body -->
+      <div class="px-5 pt-4 pb-3">
+        <!-- Column Labels -->
+        <div class="grid grid-cols-2 gap-3 mb-2 text-center">
+          <span class="text-xs font-semibold text-slate-500">年度</span>
+          <span class="text-xs font-semibold text-slate-500">月份</span>
+        </div>
+
+        <!-- Wheel Viewport -->
+        <div class="relative grid grid-cols-2 gap-3">
+          <!-- Center Highlight Selection Band -->
+          <div
+            aria-hidden="true"
+            class="pointer-events-none absolute left-0 right-0 top-[88px] h-[44px] bg-ocean-50/90 border-y border-ocean-200 rounded-xl z-0"
+          ></div>
+
+          <!-- Top & Bottom Edge Fade Masks -->
+          <div
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-x-0 top-0 h-[88px] bg-gradient-to-b from-white via-white/85 to-transparent z-20"
+          ></div>
+          <div
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-x-0 bottom-0 h-[88px] bg-gradient-to-t from-white via-white/85 to-transparent z-20"
+          ></div>
+
+          <!-- Year Wheel -->
+          <div
+            id="ym-wheel-year"
+            tabindex="0"
+            role="listbox"
+            aria-label="年度滾輪"
+            class="ym-wheel-scroller relative z-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-ocean-600/40 rounded-xl"
+          ></div>
+
+          <!-- Month Wheel -->
+          <div
+            id="ym-wheel-month"
+            tabindex="0"
+            role="listbox"
+            aria-label="月份滾輪"
+            class="ym-wheel-scroller relative z-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-ocean-600/40 rounded-xl"
+          ></div>
+        </div>
+        <p class="mt-2.5 text-[11px] text-center text-slate-400">
+          滑動滾輪或直接點擊項目對齊中央，確認後切換月曆
+        </p>
+      </div>
+
+      <!-- Footer -->
+      <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          id="ym-picker-today-btn"
+          class="h-10 px-3 text-xs font-semibold text-ocean-700 hover:bg-ocean-50 border border-ocean-200 bg-white rounded-xl transition-colors whitespace-nowrap shrink-0"
+        >
+          回到本月
+        </button>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            data-close-modal="modal-ym-picker"
+            class="h-10 px-4 text-xs font-medium text-slate-600 hover:bg-slate-200/60 rounded-xl whitespace-nowrap"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            id="ym-picker-confirm-btn"
+            class="h-10 px-5 text-xs font-semibold text-white bg-ocean-600 hover:bg-ocean-700 rounded-xl transition-colors whitespace-nowrap"
+          >
+            確定
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST NOTIFICATION -->
   <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] flex flex-col gap-2 pointer-events-none"></div>
 
@@ -868,6 +1051,31 @@
 
       const PERSONNEL_UNITS = ['地政處', '台東所', '成功所', '關山所', '太麻里所'];
       const LOCATION_UNITS = ['台東所', '成功所', '關山所', '太麻里所'];
+      const LOCATION_CATEGORIES = ['重測', '優化', '整合'];
+
+      function getLocationYearOptions() {
+        const currentYear = new Date().getFullYear();
+        const years = [];
+        for (let y = currentYear + 1; y >= currentYear - 10; y--) {
+          years.push(String(y));
+        }
+        return years;
+      }
+
+      function normalizeLocationYear(val) {
+        if (val === null || val === undefined) return '';
+        const str = String(val).trim();
+        if (!str) return '';
+        const num = parseInt(str, 10);
+        if (Number.isFinite(num) && num >= 1900 && num <= 2100) {
+          return String(num);
+        }
+        return str;
+      }
+
+      function normalizeLocationCategory(val) {
+        return String(val === null || val === undefined ? '' : val).trim();
+      }
 
       const STORAGE_KEYS = {
         TOKEN: 'gis_dispatch_token',
@@ -1010,6 +1218,8 @@
         dayMemberDrawerOverrides: new Map(), // groupKey -> boolean (true = collapsed, false = expanded)
         personnelSearch: '',
         locationSearch: '',
+        locationYearFilter: 'all', // 'all' | '__UNSET__' | '2026' ...
+        locationCategoryFilter: 'all', // 'all' | '__UNSET__' | '重測' | '優化' | '整合'
         expandedPersonnelUnits: new Set(),
         expandedLocationUnits: new Set(),
         mobilePage: 0,
@@ -1512,6 +1722,8 @@
             id: String(loc.id || ''),
             unit: String(loc.unit || '未分類轄區').trim() || '未分類轄區',
             name: String(loc.name || '').trim(),
+            year: normalizeLocationYear(loc.year ?? loc.Year),
+            category: normalizeLocationCategory(loc.category ?? loc.Category),
             twd97_x: Number(loc.twd97_x),
             twd97_y: Number(loc.twd97_y),
             _lat: coords ? coords.lat : null,
@@ -1669,6 +1881,8 @@
       let markerByLocationId = new Map();
       let previewMap = null;
       let previewMarker = null;
+      const MAP_LABEL_ZOOM_THRESHOLD = 15;
+      let lastZoomLabelsActive = false;
 
       function createTileLayers() {
         const nlscAttribution = '© 內政部國土測繪中心 (NLSC)';
@@ -1711,6 +1925,13 @@
         baseLayers[activeLayerKey].addTo(mainMap);
         markersLayerGroup = L.layerGroup().addTo(mainMap);
         userLocationLayerGroup = L.layerGroup().addTo(mainMap);
+        mainMap.on('zoomend', () => {
+          if (!mainMap) return;
+          const nextZoomLabelsActive = mainMap.getZoom() >= MAP_LABEL_ZOOM_THRESHOLD;
+          if (nextZoomLabelsActive !== lastZoomLabelsActive) {
+            renderMapMarkers(false);
+          }
+        });
         updateLayerSwitcherUI();
       }
 
@@ -1765,7 +1986,7 @@
           opacity = 0.36;
         }
 
-        const labelHtml = mode === 'amber' && labelText
+        const labelHtml = labelText
           ? `<span class="gis-pin-label">${escapeHtml(labelText)}</span>`
           : '';
 
@@ -1882,6 +2103,47 @@
         };
       }
 
+      function getActiveCalendarYear() {
+        if (state.calendarView === 'day') {
+          return parseDateLocal(state.activeDate).getFullYear();
+        }
+        return state.calendarYear;
+      }
+
+      function hasActiveLocationAttrFilter() {
+        return state.locationYearFilter !== 'all' || state.locationCategoryFilter !== 'all';
+      }
+
+      function matchesLocationAttrFilters(loc, yearFilter = state.locationYearFilter, categoryFilter = state.locationCategoryFilter) {
+        if (yearFilter !== 'all') {
+          if (yearFilter === '__UNSET__') {
+            if (loc.year) return false;
+          } else if (loc.year !== yearFilter) {
+            return false;
+          }
+        }
+        if (categoryFilter !== 'all') {
+          if (categoryFilter === '__UNSET__') {
+            if (loc.category) return false;
+          } else if (loc.category !== categoryFilter) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      function getFilteredLocations(searchQuery = state.locationSearch, yearFilter = state.locationYearFilter, categoryFilter = state.locationCategoryFilter) {
+        const q = String(searchQuery || '').trim().toLowerCase();
+        return state.locations.filter((loc) => {
+          if (!matchesLocationAttrFilters(loc, yearFilter, categoryFilter)) return false;
+          if (q) {
+            const hay = `${loc.name} ${loc.unit} ${loc.year || ''} ${loc.category || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+      }
+
       function getFocusLocationIds() {
         // Determine highlighted location IDs based on current 4-way linkage state
         if (state.selectedLocationId) {
@@ -1910,7 +2172,26 @@
           const relevant = state.schedules.filter((s) => s.date === state.activeDate);
           return { mode: 'date', ids: new Set(relevant.map((s) => s.location_id)) };
         }
+        if (hasActiveLocationAttrFilter()) {
+          const matched = getFilteredLocations('', state.locationYearFilter, state.locationCategoryFilter);
+          return {
+            mode: 'locationFilter',
+            ids: new Set(matched.map((l) => l.id)),
+            yearFilter: state.locationYearFilter,
+            categoryFilter: state.locationCategoryFilter,
+          };
+        }
         return { mode: 'all', ids: new Set(state.locations.map((l) => l.id)) };
+      }
+
+      function getMapVisibleLocations(focus) {
+        const calYearStr = String(getActiveCalendarYear());
+        // If user explicitly filters by a specific year in the left panel, include all locations so target pins glow amber and others dim gray
+        if (focus.mode === 'locationFilter' && state.locationYearFilter !== 'all') {
+          return state.locations;
+        }
+        // In default view (or category-only / person / date focus), restrict baseline to calendar year while always keeping actively focused pins visible
+        return state.locations.filter((loc) => loc.year === calYearStr || (focus.mode !== 'all' && focus.ids.has(loc.id)));
       }
 
       function renderMapMarkers(fitBoundsIfAll = false) {
@@ -1920,11 +2201,14 @@
 
         const focus = getFocusLocationIds();
         const isFocusActive = focus.mode !== 'all';
-        const currentYear = new Date().getFullYear();
-        const yearlyScheduledIds = getYearlyScheduledLocationIds(currentYear);
+        const isZoomLabelsActive = mainMap.getZoom() >= MAP_LABEL_ZOOM_THRESHOLD;
+        lastZoomLabelsActive = isZoomLabelsActive;
+        const activeCalYear = getActiveCalendarYear();
+        const yearlyScheduledIds = getYearlyScheduledLocationIds(activeCalYear);
         const personnelRankMap = getPersonnelOrderRankMap();
         const personById = new Map(state.personnel.map((p) => [p.id, p]));
         const validBounds = [];
+        const visibleLocations = getMapVisibleLocations(focus);
 
         // Build per-person ordered 1-based stop indices for activeDate:
         // Map<personnel_id, Map<location_id, number[]>>
@@ -1948,7 +2232,7 @@
           stopOrderByPersonLoc.set(pid, locMap);
         });
 
-        state.locations.forEach((loc) => {
+        visibleLocations.forEach((loc) => {
           if (loc._lat === null || loc._lng === null) return;
           validBounds.push([loc._lat, loc._lng]);
 
@@ -1963,8 +2247,12 @@
             pinMode = 'scheduled';
           }
 
+          const shouldShowLabel =
+            pinMode === 'amber' ||
+            (isZoomLabelsActive && (pinMode === 'default' || pinMode === 'scheduled'));
+
           const marker = L.marker([loc._lat, loc._lng], {
-            icon: createPinIcon(pinMode, pinMode === 'amber' ? loc.name : ''),
+            icon: createPinIcon(pinMode, shouldShowLabel ? loc.name : ''),
             zIndexOffset: pinMode === 'emerald' ? 1000 : pinMode === 'amber' ? 700 : pinMode === 'scheduled' ? 300 : 0,
           });
 
@@ -2070,11 +2358,24 @@
         }
       }
 
+      function formatLocationAttrFilterLabels(yearFilter, categoryFilter) {
+        const parts = [];
+        if (yearFilter && yearFilter !== 'all') {
+          parts.push(yearFilter === '__UNSET__' ? '未設定年度' : `${yearFilter} 年`);
+        }
+        if (categoryFilter && categoryFilter !== 'all') {
+          parts.push(categoryFilter === '__UNSET__' ? '未分類' : categoryFilter);
+        }
+        return parts;
+      }
+
       function updateMapStatusBanner(focus, yearlyScheduledIds) {
         const titleEl = document.getElementById('map-status-title');
         const subEl = document.getElementById('map-status-sub');
-        const validLocs = state.locations.filter((l) => l._lat !== null);
-        const validCount = validLocs.length;
+        const activeCalYear = getActiveCalendarYear();
+        const calYearStr = String(activeCalYear);
+        const yearValidLocs = state.locations.filter((l) => l._lat !== null && l.year === calYearStr);
+        const yearValidCount = yearValidLocs.length;
 
         if (focus.mode === 'location') {
           const loc = state.locations.find((l) => l.id === state.selectedLocationId);
@@ -2104,21 +2405,35 @@
         } else if (focus.mode === 'date') {
           titleEl.textContent = `出工總覽：${state.activeDate}`;
           subEl.textContent = `當日有排程地點 ${focus.ids.size} 處（其餘地點已淡化）`;
+        } else if (focus.mode === 'locationFilter') {
+          const parts = formatLocationAttrFilterLabels(focus.yearFilter, focus.categoryFilter);
+          const visiblePool = getMapVisibleLocations(focus);
+          const matchedValidCount = visiblePool.filter((l) => l._lat !== null && focus.ids.has(l.id)).length;
+          titleEl.textContent = `地點篩選：${parts.join(' · ')}`;
+          subEl.textContent = matchedValidCount > 0
+            ? `符合工作地點 ${matchedValidCount} 處（其餘地點已淡化）`
+            : '查無符合條件且含有效座標之工作地點';
         } else {
-          const currentYear = new Date().getFullYear();
-          const scheduledSet = yearlyScheduledIds || getYearlyScheduledLocationIds(currentYear);
-          const scheduledCount = validLocs.filter((l) => scheduledSet.has(l.id)).length;
-          const unscheduledCount = Math.max(0, validCount - scheduledCount);
-          titleEl.textContent = `全部工作地點（共 ${validCount} 處）`;
-          subEl.textContent = `${currentYear}年有排程 ${scheduledCount} 處(橘) · 未排程 ${unscheduledCount} 處(藍)`;
+          const scheduledSet = yearlyScheduledIds || getYearlyScheduledLocationIds(activeCalYear);
+          const scheduledCount = yearValidLocs.filter((l) => scheduledSet.has(l.id)).length;
+          const unscheduledCount = Math.max(0, yearValidCount - scheduledCount);
+          titleEl.textContent = `${calYearStr}年工作地點（共 ${yearValidCount} 處）`;
+          subEl.textContent = `${calYearStr}年有排程 ${scheduledCount} 處(橘) · 未排程 ${unscheduledCount} 處(藍)`;
         }
       }
 
       function fitAllMapPins() {
         if (!mainMap) return;
-        const pts = state.locations
+        const focus = getFocusLocationIds();
+        const pool = getMapVisibleLocations(focus);
+        let pts = pool
           .filter((l) => l._lat !== null && l._lng !== null)
           .map((l) => [l._lat, l._lng]);
+        if (pts.length === 0) {
+          pts = state.locations
+            .filter((l) => l._lat !== null && l._lng !== null)
+            .map((l) => [l._lat, l._lng]);
+        }
         if (pts.length > 0) {
           mainMap.fitBounds(pts, { padding: [44, 44], maxZoom: 14 });
         }
@@ -2320,6 +2635,12 @@
         state.locationSearch = '';
         const searchInput = document.getElementById('location-search-input');
         if (searchInput) searchInput.value = '';
+        state.locationYearFilter = 'all';
+        state.locationCategoryFilter = 'all';
+        const yearFilterEl = document.getElementById('location-filter-year');
+        if (yearFilterEl) yearFilterEl.value = 'all';
+        const catFilterEl = document.getElementById('location-filter-category');
+        if (catFilterEl) catFilterEl.value = 'all';
         state.activeDate = getTodayStr();
         state.dateFilterActive = false;
         const t = parseDateLocal(state.activeDate);
@@ -2370,7 +2691,8 @@
         const resetBtn = document.getElementById('reset-selection-btn');
         const dayFilterRes = hasActiveDayDetailFilter() ? getDayDetailFilterResult(state.activeDate) : null;
         const dayFilterActive = Boolean(dayFilterRes && dayFilterRes.isFiltered);
-        const hasFilter = Boolean(state.selectedPersonId || state.selectedLocationId || state.dateFilterActive || dayFilterActive);
+        const locAttrFilterActive = hasActiveLocationAttrFilter();
+        const hasFilter = Boolean(state.selectedPersonId || state.selectedLocationId || state.dateFilterActive || dayFilterActive || locAttrFilterActive);
 
         if (state.selectedPersonId) {
           const p = state.personnel.find((x) => x.id === state.selectedPersonId);
@@ -2389,8 +2711,11 @@
           captionEl.textContent = `明細篩選：${state.activeDate} · ${fParts.join(' · ')}`;
         } else if (state.dateFilterActive) {
           captionEl.textContent = `檢視日期：${state.activeDate}`;
+        } else if (locAttrFilterActive) {
+          const lParts = formatLocationAttrFilterLabels(state.locationYearFilter, state.locationCategoryFilter);
+          captionEl.textContent = `地點篩選：${lParts.join(' · ')}`;
         } else {
-          captionEl.textContent = '預設總覽（全部地點）';
+          captionEl.textContent = `${getActiveCalendarYear()}年總覽（同年度地點）`;
         }
 
         if (hasFilter) {
@@ -2577,18 +2902,63 @@
         container.innerHTML = html;
       }
 
+      function populateLocationFilterSelects() {
+        const yearSelect = document.getElementById('location-filter-year');
+        const catSelect = document.getElementById('location-filter-category');
+        if (yearSelect) {
+          const yearSet = new Set(getLocationYearOptions());
+          let hasUnsetYear = false;
+          state.locations.forEach((loc) => {
+            if (loc.year) yearSet.add(loc.year);
+            else hasUnsetYear = true;
+          });
+          const sortedYears = Array.from(yearSet).sort((a, b) => Number(b) - Number(a));
+          let yHtml = '<option value="all">全部年度</option>';
+          sortedYears.forEach((y) => {
+            yHtml += `<option value="${escapeHtml(y)}">${escapeHtml(y)} 年</option>`;
+          });
+          if (hasUnsetYear) {
+            yHtml += '<option value="__UNSET__">未設定年度</option>';
+          }
+          yearSelect.innerHTML = yHtml;
+          const validValues = new Set(['all', '__UNSET__', ...sortedYears]);
+          yearSelect.value = validValues.has(state.locationYearFilter) ? state.locationYearFilter : 'all';
+          state.locationYearFilter = yearSelect.value;
+        }
+
+        if (catSelect) {
+          const catSet = new Set(LOCATION_CATEGORIES);
+          let hasUnsetCat = false;
+          state.locations.forEach((loc) => {
+            if (loc.category) catSet.add(loc.category);
+            else hasUnsetCat = true;
+          });
+          const cats = Array.from(catSet);
+          let cHtml = '<option value="all">全部類別</option>';
+          cats.forEach((c) => {
+            cHtml += `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`;
+          });
+          if (hasUnsetCat) {
+            cHtml += '<option value="__UNSET__">未分類</option>';
+          }
+          catSelect.innerHTML = cHtml;
+          const validCats = new Set(['all', '__UNSET__', ...cats]);
+          catSelect.value = validCats.has(state.locationCategoryFilter) ? state.locationCategoryFilter : 'all';
+          state.locationCategoryFilter = catSelect.value;
+        }
+      }
+
       function renderLocationsList() {
+        populateLocationFilterSelects();
         const container = document.getElementById('locations-list-container');
         const countEl = document.getElementById('location-count');
         const hintEl = document.getElementById('location-context-hint');
         const isAdmin = state.role === 'admin';
         const q = state.locationSearch.trim().toLowerCase();
+        const hasAttrFilter = hasActiveLocationAttrFilter();
+        const hasAnyFilter = Boolean(q || hasAttrFilter);
 
-        const filtered = q
-          ? state.locations.filter(
-              (l) => l.name.toLowerCase().includes(q) || l.unit.toLowerCase().includes(q)
-            )
-          : state.locations;
+        const filtered = getFilteredLocations(q, state.locationYearFilter, state.locationCategoryFilter);
 
         countEl.textContent = `(${filtered.length})`;
 
@@ -2614,23 +2984,27 @@
           } else if (focus.mode === 'date') {
             hintEl.textContent = `${state.activeDate} 派工地點：${focus.ids.size} 處`;
             hintEl.classList.remove('hidden');
+          } else if (focus.mode === 'locationFilter') {
+            const lParts = formatLocationAttrFilterLabels(focus.yearFilter, focus.categoryFilter);
+            hintEl.textContent = `篩選條件：${lParts.join(' · ')} · 共 ${focus.ids.size} 處`;
+            hintEl.classList.remove('hidden');
           } else {
             hintEl.classList.add('hidden');
           }
         }
 
-        if (q && filtered.length === 0) {
+        if (hasAnyFilter && filtered.length === 0) {
           container.innerHTML = `
             <div class="py-8 px-4 text-center text-xs text-slate-400">
-              查無符合關鍵字的工作地點。
+              查無符合篩選條件的工作地點。
             </div>
           `;
           return;
         }
 
-        // Group by unit; when not searching, pre-seed all 4 fixed units so all 4 drawers render collapsed by default
+        // Group by unit; when not filtering, pre-seed all 4 fixed units so all 4 drawers render collapsed by default
         const groups = new Map();
-        if (!q) {
+        if (!hasAnyFilter) {
           LOCATION_UNITS.forEach((u) => groups.set(u, []));
         }
         filtered.forEach((loc) => {
@@ -2641,7 +3015,7 @@
 
         let html = '';
         sortedGroups.forEach(([unit, locs]) => {
-          const isExpanded = q ? true : state.expandedLocationUnits.has(unit);
+          const isExpanded = hasAnyFilter ? true : state.expandedLocationUnits.has(unit);
           const color = getUnitColor(unit);
           const matchCountInUnit = showUnitMatchCount
             ? locs.filter((l) => focus.ids.has(l.id)).length
@@ -2675,6 +3049,7 @@
                 const isDimmed = isFocusActive && !focus.ids.has(loc.id);
                 const showNav = state.expandedLocationCardId === loc.id;
                 const hasValidCoord = loc._lat !== null && loc._lng !== null;
+                const metaText = `${loc.year ? `${loc.year}年` : '未設年度'} · ${loc.category || '未分類'}`;
 
                 let cardStyle = 'bg-white border-slate-200 hover:border-slate-300';
                 if (isSelected) {
@@ -2690,7 +3065,7 @@
                 html += `
                   <div
                     data-location-card="${escapeHtml(loc.id)}"
-                    title="${escapeHtml(loc.name)}"
+                    title="${escapeHtml(`${loc.name}（${metaText}）`)}"
                     class="location-card rounded-lg border px-2 py-1.5 transition-all cursor-pointer min-w-0 ${showNav && hasValidCoord ? 'col-span-2' : ''} ${cardStyle} ${isDimmed ? 'opacity-40' : ''}"
                   >
                     <div class="flex items-center justify-between gap-1 min-w-0">
@@ -2709,6 +3084,7 @@
                         </div>
                       ` : ''}
                     </div>
+                    <div class="text-[11px] text-slate-500 font-mono tabular-nums truncate mt-0.5">${escapeHtml(metaText)}</div>
                     ${showNav && hasValidCoord ? `
                       <div class="mt-2 pt-1.5 border-t border-emerald-200/70" data-stop-prop="true">
                         <a
@@ -2743,8 +3119,8 @@
         document.querySelectorAll('.cal-view-btn').forEach((btn) => {
           const active = btn.dataset.calView === state.calendarView;
           btn.className = active
-            ? 'cal-view-btn px-2 sm:px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap bg-ocean-600 text-white shadow-sm'
-            : 'cal-view-btn px-2 sm:px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap text-slate-600 hover:text-slate-900';
+            ? 'cal-view-btn px-2 sm:px-2.5 lg:px-2 xl:px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap bg-ocean-600 text-white shadow-sm'
+            : 'cal-view-btn px-2 sm:px-2.5 lg:px-2 xl:px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap text-slate-600 hover:text-slate-900';
         });
 
         const dispatchBanner = document.getElementById('admin-dispatch-banner');
@@ -2758,11 +3134,25 @@
           }
         }
 
-        titleEl.className = 'text-xs sm:text-sm lg:text-base font-bold text-slate-900 font-mono tabular-nums whitespace-nowrap truncate min-w-0';
         if (state.calendarView === 'month') {
-          titleEl.textContent = `${state.calendarYear} 年 ${String(state.calendarMonth + 1).padStart(2, '0')} 月`;
+          titleEl.className = 'text-xs sm:text-sm xl:text-base font-bold text-slate-900 font-mono tabular-nums whitespace-nowrap shrink-0';
+          const ymLabel = `${state.calendarYear} 年 ${String(state.calendarMonth + 1).padStart(2, '0')} 月`;
+          titleEl.innerHTML = `
+            <button
+              type="button"
+              id="cal-ym-picker-trigger"
+              aria-haspopup="dialog"
+              aria-label="快速切換年度與月份，目前為 ${ymLabel}"
+              title="點擊透過雙滾輪快速切換年度與月份"
+              class="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg text-slate-900 hover:text-ocean-700 hover:bg-ocean-50 active:bg-ocean-100 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-600"
+            >
+              <span class="whitespace-nowrap">${ymLabel}</span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+            </button>
+          `;
           renderMonthCalendar(bodyEl);
         } else {
+          titleEl.className = 'text-xs sm:text-sm xl:text-base font-bold text-slate-900 font-mono tabular-nums whitespace-nowrap truncate min-w-0';
           const dow = parseDateLocal(state.activeDate).getDay();
           const isWeekend = dow === 0 || dow === 6;
           titleEl.innerHTML = `${escapeHtml(state.activeDate)} <span class="${isWeekend ? 'text-red-600' : 'text-slate-700'}">(${getWeekdayLabel(state.activeDate)})</span>`;
@@ -3407,6 +3797,32 @@
         document.getElementById('modal-location-title').textContent = loc ? '編輯工作地點' : '新增工作地點';
         document.getElementById('location-id').value = loc ? loc.id : '';
         syncSelectOptions(document.getElementById('location-unit'), LOCATION_UNITS, loc ? loc.unit : LOCATION_UNITS[0]);
+
+        const currentYearStr = String(new Date().getFullYear());
+        const yearOpts = getLocationYearOptions();
+        const yearVal = loc && loc.year ? loc.year : currentYearStr;
+        if (!yearOpts.includes(yearVal)) {
+          yearOpts.push(yearVal);
+          yearOpts.sort((a, b) => Number(b) - Number(a));
+        }
+        const yearSelectEl = document.getElementById('location-year');
+        yearSelectEl.innerHTML = yearOpts.map((y) => `<option value="${escapeHtml(y)}">${escapeHtml(y)} 年</option>`).join('');
+        yearSelectEl.value = yearVal;
+
+        const catSelectEl = document.getElementById('location-category');
+        const catOpts = [...LOCATION_CATEGORIES];
+        const existingCat = loc ? loc.category : LOCATION_CATEGORIES[0];
+        if (existingCat && !catOpts.includes(existingCat)) {
+          catOpts.push(existingCat);
+        }
+        let catHtml = '';
+        if (loc && !existingCat) {
+          catHtml += '<option value="" disabled selected>請選擇類別（舊資料補登）</option>';
+        }
+        catHtml += catOpts.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        catSelectEl.innerHTML = catHtml;
+        catSelectEl.value = loc ? existingCat : LOCATION_CATEGORIES[0];
+
         document.getElementById('location-name').value = loc ? loc.name : '';
         document.getElementById('location-x').value = loc ? loc.twd97_x : '';
         document.getElementById('location-y').value = loc ? loc.twd97_y : '';
@@ -3482,10 +3898,16 @@
         const id = document.getElementById('location-id').value.trim();
         const unit = document.getElementById('location-unit').value.trim();
         const name = document.getElementById('location-name').value.trim();
+        const year = normalizeLocationYear(document.getElementById('location-year').value);
+        const category = normalizeLocationCategory(document.getElementById('location-category').value);
         const twd97_x = Number(document.getElementById('location-x').value);
         const twd97_y = Number(document.getElementById('location-y').value);
 
         if (!unit || !name) return;
+        if (!year || !category) {
+          showToast('請完整選擇工作地點的「年度」與「類別」。', 'warning');
+          return;
+        }
         if (!isTwd97InStrictBounds(twd97_x, twd97_y)) {
           showToast('TWD97 座標數值不在台灣本島合理範圍內，請確認 X/Y 數值。', 'warning');
           return;
@@ -3498,6 +3920,8 @@
           id: tempId,
           unit,
           name,
+          year,
+          category,
           twd97_x,
           twd97_y,
           _lat: coords ? coords.lat : null,
@@ -3517,7 +3941,9 @@
           callGasApi({
             action: 'saveLocation',
             token: state.token,
-            data: isEdit ? { id, unit, name, twd97_x, twd97_y } : { unit, name, twd97_x, twd97_y },
+            data: isEdit
+              ? { id, unit, name, year, category, twd97_x, twd97_y }
+              : { unit, name, year, category, twd97_x, twd97_y },
           })
         );
       }
@@ -4137,9 +4563,10 @@
 
         const lQuery = (ctx.locSearch || '').trim().toLowerCase();
         const filteredLocs = lQuery
-          ? state.locations.filter(
-              (l) => l.name.toLowerCase().includes(lQuery) || l.unit.toLowerCase().includes(lQuery)
-            )
+          ? state.locations.filter((l) => {
+              const hay = `${l.name} ${l.unit} ${l.year || ''} ${l.category || ''}`.toLowerCase();
+              return hay.includes(lQuery);
+            })
           : state.locations;
 
         const locListEl = document.getElementById('group-location-list');
@@ -4155,6 +4582,9 @@
             const nextOccupants = occupantMap.get(`${nextSeq}::${loc.id}`);
             const isNextSlotBlocked = Boolean(nextOccupants && nextOccupants.size > 0);
             const occupiedNames = isNextSlotBlocked ? Array.from(nextOccupants).join('、') : '';
+            const locAttrParts = [loc.unit];
+            if (loc.year) locAttrParts.push(`${loc.year}年`);
+            if (loc.category) locAttrParts.push(loc.category);
 
             let rowCls = 'bg-white border-slate-200 hover:bg-slate-50 cursor-pointer';
             if (isNextSlotBlocked) {
@@ -4177,7 +4607,7 @@
                   <div class="text-[11px] truncate ${isNextSlotBlocked ? 'text-red-700 font-semibold' : 'text-slate-500'}">
                     ${isNextSlotBlocked
                       ? `⚠ ${nextSlotCode}時段已被「${escapeHtml(occupiedNames)}」占用`
-                      : `${escapeHtml(loc.unit)}${isSelected ? ` · 已排入 ${assignedCodes.join('、')} 時段` : ` · 點擊排入 ${nextSlotCode} 時段`}`}
+                      : `${escapeHtml(locAttrParts.join(' · '))}${isSelected ? ` · 已排入 ${assignedCodes.join('、')} 時段` : ` · 點擊排入 ${nextSlotCode} 時段`}`}
                   </div>
                 </div>
                 <span class="min-w-[24px] h-5 px-1.5 rounded-md border flex items-center justify-center shrink-0 font-mono tabular-nums text-[11px] font-bold ${isNextSlotBlocked ? 'border-red-300 bg-red-100 text-red-700' : isSelected ? 'border-ocean-600 bg-ocean-600 text-white' : 'border-slate-300 bg-white text-slate-400'}">
@@ -4710,11 +5140,31 @@
           refreshLucide();
         });
 
-        // Location live search
+        // Location live search & Year/Category filters
         document.getElementById('location-search-input').addEventListener('input', (e) => {
           state.locationSearch = e.target.value;
           renderLocationsList();
           refreshLucide();
+        });
+
+        function handleLocationAttrFilterChange() {
+          state.selectedPersonId = null;
+          state.selectedLocationId = null;
+          state.expandedLocationCardId = null;
+          state.dateFilterActive = false;
+          state.dayDetailGroupFilter = 'all';
+          state.dayDetailSlotFilter = 'all';
+          renderAll();
+        }
+
+        document.getElementById('location-filter-year').addEventListener('change', (e) => {
+          state.locationYearFilter = e.target.value || 'all';
+          handleLocationAttrFilterChange();
+        });
+
+        document.getElementById('location-filter-category').addEventListener('change', (e) => {
+          state.locationCategoryFilter = e.target.value || 'all';
+          handleLocationAttrFilterChange();
         });
 
         // Personnel list event delegation (toggle unit, click card, edit, delete)
@@ -4800,8 +5250,10 @@
             selectDate(addDays(state.activeDate, -1));
             return;
           }
+          renderHeader();
           renderPersonnelList();
           renderCalendar();
+          renderMapMarkers(false);
           refreshLucide();
         });
 
@@ -4817,8 +5269,10 @@
             selectDate(addDays(state.activeDate, 1));
             return;
           }
+          renderHeader();
           renderPersonnelList();
           renderCalendar();
+          renderMapMarkers(false);
           refreshLucide();
         });
 
@@ -4831,6 +5285,193 @@
             state.calendarView = btn.dataset.calView;
             renderAll();
           });
+        });
+
+        // Dual-Wheel Year / Month Picker (Month view only)
+        const YM_WHEEL_ITEM_HEIGHT = 44;
+        const ymPickerModal = document.getElementById('modal-ym-picker');
+        const ymWheelYear = document.getElementById('ym-wheel-year');
+        const ymWheelMonth = document.getElementById('ym-wheel-month');
+        const ymPickerPreview = document.getElementById('ym-picker-preview');
+        const ymPickerState = {
+          years: [],
+          months: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+          draftYear: state.calendarYear,
+          draftMonth: state.calendarMonth,
+        };
+
+        function getYmPickerYears() {
+          const currentYear = new Date().getFullYear();
+          const minYear = currentYear - 10;
+          const maxYear = currentYear + 1;
+          const years = [];
+          for (let y = minYear; y <= maxYear; y++) {
+            years.push(y);
+          }
+          return years;
+        }
+
+        function updateYmPickerPreviewAndActive() {
+          if (ymPickerPreview) {
+            ymPickerPreview.textContent = `目標月份：${ymPickerState.draftYear} 年 ${String(ymPickerState.draftMonth + 1).padStart(2, '0')} 月`;
+          }
+          ymWheelYear.querySelectorAll('[data-wheel-value]').forEach((el) => {
+            const selected = Number(el.dataset.wheelValue) === ymPickerState.draftYear;
+            el.classList.toggle('is-selected', selected);
+            el.setAttribute('aria-selected', selected ? 'true' : 'false');
+          });
+          ymWheelMonth.querySelectorAll('[data-wheel-value]').forEach((el) => {
+            const selected = Number(el.dataset.wheelValue) === ymPickerState.draftMonth;
+            el.classList.toggle('is-selected', selected);
+            el.setAttribute('aria-selected', selected ? 'true' : 'false');
+          });
+        }
+
+        function buildYmWheelItems(container, values, selectedValue, labelFormatter) {
+          let html = '<div class="ym-wheel-spacer" aria-hidden="true"></div>';
+          values.forEach((val) => {
+            const isSelected = val === selectedValue;
+            html += `<button type="button" role="option" aria-selected="${isSelected ? 'true' : 'false'}" data-wheel-value="${val}" class="ym-wheel-item font-mono tabular-nums ${isSelected ? 'is-selected' : ''}">${labelFormatter(val)}</button>`;
+          });
+          html += '<div class="ym-wheel-spacer" aria-hidden="true"></div>';
+          container.innerHTML = html;
+        }
+
+        function scrollYmWheelToIndex(container, index, smooth) {
+          const maxIdx = Math.max(0, container.querySelectorAll('[data-wheel-value]').length - 1);
+          const clampedIdx = Math.max(0, Math.min(maxIdx, index));
+          container.scrollTo({
+            top: clampedIdx * YM_WHEEL_ITEM_HEIGHT,
+            behavior: smooth ? 'smooth' : 'auto',
+          });
+        }
+
+        function openYmPickerModal() {
+          if (state.calendarView !== 'month') return;
+          const years = getYmPickerYears();
+          ymPickerState.years = years;
+          const minYear = years[0];
+          const maxYear = years[years.length - 1];
+          ymPickerState.draftYear = Math.max(minYear, Math.min(maxYear, state.calendarYear));
+          ymPickerState.draftMonth = state.calendarMonth;
+
+          buildYmWheelItems(ymWheelYear, years, ymPickerState.draftYear, (y) => `${y} 年`);
+          buildYmWheelItems(ymWheelMonth, ymPickerState.months, ymPickerState.draftMonth, (m) => `${String(m + 1).padStart(2, '0')} 月`);
+          updateYmPickerPreviewAndActive();
+
+          ymPickerModal.classList.remove('hidden');
+          const yIdx = years.indexOf(ymPickerState.draftYear);
+          const mIdx = ymPickerState.months.indexOf(ymPickerState.draftMonth);
+          scrollYmWheelToIndex(ymWheelYear, yIdx, false);
+          scrollYmWheelToIndex(ymWheelMonth, mIdx, false);
+          requestAnimationFrame(() => {
+            scrollYmWheelToIndex(ymWheelYear, yIdx, false);
+            scrollYmWheelToIndex(ymWheelMonth, mIdx, false);
+          });
+          refreshLucide();
+        }
+
+        function closeYmPickerModal() {
+          ymPickerModal.classList.add('hidden');
+        }
+
+        function bindYmWheelController(scroller, valuesGetter, onValueChange) {
+          let rafPending = false;
+          scroller.addEventListener('scroll', () => {
+            if (rafPending) return;
+            rafPending = true;
+            requestAnimationFrame(() => {
+              rafPending = false;
+              const vals = valuesGetter();
+              if (!vals.length) return;
+              const idx = Math.max(0, Math.min(vals.length - 1, Math.round(scroller.scrollTop / YM_WHEEL_ITEM_HEIGHT)));
+              onValueChange(vals[idx]);
+              updateYmPickerPreviewAndActive();
+            });
+          });
+
+          scroller.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-wheel-value]');
+            if (!btn) return;
+            const vals = valuesGetter();
+            const val = Number(btn.dataset.wheelValue);
+            const idx = vals.indexOf(val);
+            if (idx === -1) return;
+            onValueChange(val);
+            updateYmPickerPreviewAndActive();
+            scrollYmWheelToIndex(scroller, idx, true);
+          });
+
+          scroller.addEventListener('keydown', (e) => {
+            const vals = valuesGetter();
+            if (!vals.length) return;
+            const currentIdx = Math.max(0, Math.min(vals.length - 1, Math.round(scroller.scrollTop / YM_WHEEL_ITEM_HEIGHT)));
+            let nextIdx = null;
+            if (e.key === 'ArrowDown') nextIdx = Math.min(vals.length - 1, currentIdx + 1);
+            else if (e.key === 'ArrowUp') nextIdx = Math.max(0, currentIdx - 1);
+            else if (e.key === 'Home') nextIdx = 0;
+            else if (e.key === 'End') nextIdx = vals.length - 1;
+            if (nextIdx !== null) {
+              e.preventDefault();
+              onValueChange(vals[nextIdx]);
+              updateYmPickerPreviewAndActive();
+              scrollYmWheelToIndex(scroller, nextIdx, true);
+            }
+          });
+        }
+
+        bindYmWheelController(
+          ymWheelYear,
+          () => ymPickerState.years,
+          (val) => { ymPickerState.draftYear = val; }
+        );
+        bindYmWheelController(
+          ymWheelMonth,
+          () => ymPickerState.months,
+          (val) => { ymPickerState.draftMonth = val; }
+        );
+
+        document.getElementById('calendar-heading-title').addEventListener('click', (e) => {
+          const trigger = e.target.closest('#cal-ym-picker-trigger');
+          if (!trigger) return;
+          openYmPickerModal();
+        });
+
+        document.getElementById('ym-picker-today-btn').addEventListener('click', () => {
+          const now = new Date();
+          const years = ymPickerState.years.length ? ymPickerState.years : getYmPickerYears();
+          const minYear = years[0];
+          const maxYear = years[years.length - 1];
+          const targetYear = Math.max(minYear, Math.min(maxYear, now.getFullYear()));
+          const targetMonth = now.getMonth();
+          ymPickerState.draftYear = targetYear;
+          ymPickerState.draftMonth = targetMonth;
+          updateYmPickerPreviewAndActive();
+          scrollYmWheelToIndex(ymWheelYear, years.indexOf(targetYear), true);
+          scrollYmWheelToIndex(ymWheelMonth, targetMonth, true);
+        });
+
+        document.getElementById('ym-picker-confirm-btn').addEventListener('click', () => {
+          state.calendarYear = ymPickerState.draftYear;
+          state.calendarMonth = ymPickerState.draftMonth;
+          closeYmPickerModal();
+          renderHeader();
+          renderPersonnelList();
+          renderCalendar();
+          renderMapMarkers(false);
+          refreshLucide();
+        });
+
+        ymPickerModal.addEventListener('click', (e) => {
+          if (e.target === ymPickerModal) {
+            closeYmPickerModal();
+          }
+        });
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && !ymPickerModal.classList.contains('hidden')) {
+            closeYmPickerModal();
+          }
         });
 
         // Calendar body delegation (click date, + dispatch, day detail filters, focus, hover full name list)
