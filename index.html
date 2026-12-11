@@ -300,7 +300,7 @@
           <i data-lucide="compass" class="w-6 h-6"></i>
         </div>
         <h1 class="text-xl font-bold text-slate-900 tracking-tight" style="text-wrap: balance;">
-          GPS外業工作分配系統
+          GPS聯測派工系統
         </h1>
         <p class="mt-1.5 text-sm text-slate-500">
           請輸入系統通行密碼以載入團隊排程與空間導航圖資。
@@ -364,7 +364,7 @@
           <i data-lucide="map-pin" class="w-4 h-4"></i>
         </div>
         <span class="text-sm lg:text-base font-bold text-slate-900 tracking-tight truncate">
-          人員工作分配與 Web GIS 導航系統
+          GPS聯測派工系統
         </span>
       </div>
 
@@ -793,7 +793,7 @@
                   </div>
                 </div>
                 <p id="calc-formula-hint" class="text-[11px] text-slate-400 font-mono tabular-nums">
-                  公式：√(儀器高² - 0.091²) + (-0.0552) + (0.0649)
+                  公式：√(儀器高² - 0.091²) - 0.0649)
                 </p>
 
                 <!-- 手順 5: 儲存 / 清除此次 -->
@@ -5468,9 +5468,9 @@
         }
         const insideSqrt = instrumentHeightNum * instrumentHeightNum - 0.091 * 0.091;
         if (insideSqrt < 0) return null;
-        const raw = Math.sqrt(insideSqrt) + (-0.0552) + 0.0649;
-        const rounded = Math.round((raw + Number.EPSILON) * 1000) / 1000;
-        return rounded.toFixed(3);
+        const raw = Math.sqrt(insideSqrt) - 0.0649;
+        const rounded = Math.round((raw + Number.EPSILON) * 10000) / 10000;
+        return rounded.toFixed(4);
       }
 
       function formatInstrumentHeightDisplay(rawStr, numVal) {
@@ -5495,7 +5495,7 @@
         if (!raw) {
           previewEl.textContent = '--';
           previewEl.className = 'text-base font-bold font-mono tabular-nums text-slate-400 mt-0.5';
-          hintEl.textContent = '公式：√(儀器高² - 0.091²) + (-0.0552) + (0.0649)';
+          hintEl.textContent = '公式：√(儀器高² - 0.091²) - 0.0649)';
           hintEl.className = 'text-[11px] text-slate-400 font-mono tabular-nums';
           return;
         }
@@ -5512,7 +5512,7 @@
 
         previewEl.textContent = `${reduced} m`;
         previewEl.className = 'text-base font-bold font-mono tabular-nums text-ocean-700 mt-0.5';
-        hintEl.textContent = '公式：√(儀器高² - 0.091²) + (-0.0552) + (0.0649)';
+        hintEl.textContent = '公式：√(儀器高² - 0.091²) - 0.0649)';
         hintEl.className = 'text-[11px] text-slate-400 font-mono tabular-nums';
       }
 
